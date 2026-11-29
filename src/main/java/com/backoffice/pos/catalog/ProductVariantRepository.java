@@ -17,7 +17,7 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
 
     Page<ProductVariant> findByStoreId(Long storeId, Pageable pageable);
 
-    @Query("select v from ProductVariant v where v.storeId = :storeId and v.onHand <= v.lowStockThreshold")
+    @Query("select v from ProductVariant v where v.storeId = :storeId and v.trackInventory = true and v.onHand <= v.lowStockThreshold")
     Page<ProductVariant> findLowStockByStore(@Param("storeId") Long storeId, Pageable pageable);
 
     boolean existsByStoreIdAndSku(Long storeId, String sku);
@@ -47,7 +47,7 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
     @Query("select coalesce(sum(v.quantitySold), 0) from ProductVariant v where v.storeId = :storeId")
     long sumQuantitySoldByStore(@Param("storeId") Long storeId);
 
-    @Query("select count(v) from ProductVariant v where v.storeId = :storeId and v.onHand <= v.lowStockThreshold")
+    @Query("select count(v) from ProductVariant v where v.storeId = :storeId and v.trackInventory = true and v.onHand <= v.lowStockThreshold")
     long countLowStockByStore(@Param("storeId") Long storeId);
 
     @Query("""

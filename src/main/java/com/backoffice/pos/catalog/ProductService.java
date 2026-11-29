@@ -333,6 +333,9 @@ public class ProductService {
         boolean unitTracked = hasStockInLabels(p, businessId);
         for (ProductVariant v : p.getVariants()) {
             v.setTrackingType(unitTracked ? TrackingType.SERIAL : TrackingType.NONE);
+            if (unitTracked) {
+                v.setTrackInventory(true); // serialized (IMEI) items are always tracked
+            }
         }
         return created;
     }
@@ -403,6 +406,7 @@ public class ProductService {
             v.setPurchasedPrice(nvl(vr.purchasedPrice()));
             v.setTaxRate(nvl(vr.taxRate()));
             v.setTaxInclusive(Boolean.TRUE.equals(vr.taxInclusive()));
+            v.setTrackInventory(vr.trackInventory() == null || vr.trackInventory());
             v.setDiscountTitle(vr.discountTitle());
             v.setDiscountAmount(nvl(vr.discountAmount()));
             v.setTrackingType(vr.trackingType() == null ? TrackingType.NONE : vr.trackingType());

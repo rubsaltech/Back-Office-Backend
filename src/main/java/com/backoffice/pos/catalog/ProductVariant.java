@@ -82,6 +82,11 @@ public class ProductVariant extends StoreScopedEntity {
     @Column(name = "tracking_type", nullable = false, length = 20)
     private TrackingType trackingType = TrackingType.NONE;
 
+    /** When false, the item sells without any stock (no on-hand check/deduction,
+     *  no low-stock alerts). Serialized items are always tracked regardless. */
+    @Column(name = "track_inventory", nullable = false)
+    private boolean trackInventory = true;
+
     /** Cached on-hand count, kept in step with the stock-movement ledger. */
     @Column(name = "on_hand", nullable = false)
     private int onHand = 0;
@@ -100,5 +105,10 @@ public class ProductVariant extends StoreScopedEntity {
 
     public boolean isSerialized() {
         return trackingType == TrackingType.SERIAL;
+    }
+
+    /** Whether stock is managed for this variant (serialized items always are). */
+    public boolean isInventoryTracked() {
+        return trackInventory || isSerialized();
     }
 }

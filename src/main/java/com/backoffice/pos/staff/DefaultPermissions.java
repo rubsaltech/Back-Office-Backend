@@ -20,6 +20,9 @@ public final class DefaultPermissions {
                     "dashboard.view", "product.view", "category.view", "service.view",
                     "floor.view", "table.view", "customer.view", "customer.create",
                     "order.view", "order.create", "order.pay"),
+            "Technician", List.of(
+                    "servicejob.view", "servicejob.create", "service.view",
+                    "product.view", "inventory.view", "customer.view", "customer.create"),
             "Kitchen", List.of("order.view")
     );
 
@@ -30,6 +33,10 @@ public final class DefaultPermissions {
         put(m, "category", "category");
         put(m, "product", "product");
         put(m, "service", "service");
+        // Service jobs (repair tracking) are separate from the service catalog, so a
+        // technician can create/track jobs without being able to edit services.
+        m.put("servicejob.view", "Track service jobs");
+        m.put("servicejob.create", "Create & update service jobs");
         put(m, "label", "label");
         put(m, "customer", "customer");
         m.put("inventory.view", "View inventory");

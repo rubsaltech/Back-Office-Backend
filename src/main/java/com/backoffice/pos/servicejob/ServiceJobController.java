@@ -37,49 +37,49 @@ public class ServiceJobController {
     /** Start a new job for a chosen service → returns it with its token. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('service.create')")
+    @PreAuthorize("hasAuthority('servicejob.create')")
     public ServiceJobResponse create(@Valid @RequestBody CreateServiceJobRequest request) {
         return service.create(request);
     }
 
     /** Look a job up by its customer token and get its full detail. */
     @GetMapping("/track")
-    @PreAuthorize("hasAuthority('service.view')")
+    @PreAuthorize("hasAuthority('servicejob.view')")
     public ServiceJobResponse track(@RequestParam String token) {
         return service.track(token);
     }
 
     /** Record a progress update (advance the stage). */
     @PostMapping("/{id}/updates")
-    @PreAuthorize("hasAuthority('service.create')")
+    @PreAuthorize("hasAuthority('servicejob.create')")
     public ServiceJobResponse addUpdate(@PathVariable Long id, @Valid @RequestBody AddServiceUpdateRequest request) {
         return service.addUpdate(id, request);
     }
 
     /** Add a part consumed by the job (draws stock down). */
     @PostMapping("/{id}/products")
-    @PreAuthorize("hasAuthority('service.create')")
+    @PreAuthorize("hasAuthority('servicejob.create')")
     public ServiceJobResponse addProduct(@PathVariable Long id, @Valid @RequestBody AddServiceJobProductRequest request) {
         return service.addProduct(id, request);
     }
 
     /** Remove a consumed part from the job (returns its stock). */
     @DeleteMapping("/{id}/products/{lineId}")
-    @PreAuthorize("hasAuthority('service.create')")
+    @PreAuthorize("hasAuthority('servicejob.create')")
     public ServiceJobResponse removeProduct(@PathVariable Long id, @PathVariable Long lineId) {
         return service.removeProduct(id, lineId);
     }
 
     /** Add an extra charge to the job (beyond the base charge). */
     @PostMapping("/{id}/charges")
-    @PreAuthorize("hasAuthority('service.create')")
+    @PreAuthorize("hasAuthority('servicejob.create')")
     public ServiceJobResponse addCharge(@PathVariable Long id, @Valid @RequestBody AddServiceJobChargeRequest request) {
         return service.addCharge(id, request);
     }
 
     /** Remove an extra charge from the job. */
     @DeleteMapping("/{id}/charges/{chargeId}")
-    @PreAuthorize("hasAuthority('service.create')")
+    @PreAuthorize("hasAuthority('servicejob.create')")
     public ServiceJobResponse removeCharge(@PathVariable Long id, @PathVariable Long chargeId) {
         return service.removeCharge(id, chargeId);
     }
@@ -93,7 +93,7 @@ public class ServiceJobController {
 
     /** List the running (open) jobs for the active store. */
     @GetMapping
-    @PreAuthorize("hasAuthority('service.view')")
+    @PreAuthorize("hasAuthority('servicejob.view')")
     public PageResponse<ServiceJobResponse> list(@PageableDefault(size = 20) Pageable pageable) {
         return service.listOpen(pageable);
     }

@@ -274,6 +274,7 @@ public class OrderService {
                 continue;
             }
             variants.findByIdAndStoreId(item.getVariantId(), order.getStoreId())
+                    .filter(ProductVariant::isInventoryTracked) // non-tracked items never drew stock
                     .ifPresent(v -> stockService.restore(v, item.getQuantity(), order.getId(), item.getId()));
         }
     }
@@ -357,7 +358,11 @@ public class OrderService {
             item.setTaxAmount(taxUnit.multiply(q));
             item.setLineTotal(netUnit.multiply(q));
             order.addItem(item);
-            draws.add(new Draw(variant, item, qty, unitIds));
+            // Only draw stock for inventory-tracked variants; a non-tracked item
+            // sells freely with no on-hand check or deduction.
+            if (variant.isInventoryTracked()) {
+                draws.add(new Draw(variant, item, qty, unitIds));
+            }
         }
         if (order.getItems().isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "An order must contain at least one item");

@@ -26,6 +26,7 @@ public record VariantRequest(
         Boolean taxInclusive,
         String discountTitle,
         BigDecimal discountAmount,
+        Boolean trackInventory,
         TrackingType trackingType,
         Integer openingQty,
         Integer lowStockThreshold,

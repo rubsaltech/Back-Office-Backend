@@ -21,6 +21,7 @@ public record VariantResponse(
         boolean taxInclusive,
         String discountTitle,
         BigDecimal discountAmount,
+        boolean trackInventory,
         TrackingType trackingType,
         int onHand,
         int quantitySold,
@@ -34,7 +35,7 @@ public record VariantResponse(
                 v.getAttributes() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(v.getAttributes()),
                 v.isDefault(), v.getSku(), v.getBarcode(), v.getPrice(), v.getPurchasedPrice(),
                 v.getTaxRate(), v.isTaxInclusive(), v.getDiscountTitle(), v.getDiscountAmount(),
-                v.getTrackingType(), v.getOnHand(), v.getQuantitySold(), v.getTotalReceived(),
+                v.isTrackInventory(), v.getTrackingType(), v.getOnHand(), v.getQuantitySold(), v.getTotalReceived(),
                 v.getLowStockThreshold(), v.getStatus());
     }
 }
