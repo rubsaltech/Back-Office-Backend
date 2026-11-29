@@ -116,9 +116,12 @@ public class OrderService {
 
         List<Draw> draws = buildItems(order, req, storeId);
         applyTotals(order, req);
-        // Payment records what was actually received (may be less than the total
-        // for a credit sale); the unpaid balance goes on the customer's ledger.
-        BigDecimal received = cap(req.amountReceived(), order.getTotal());
+        // Payment records what was actually received. For a walk-in it can't exceed
+        // the total; for an attached customer it may (the extra clears their
+        // previous dues). The account balance tracks the rest.
+        BigDecimal received = req.customerId() != null
+                ? receivedUncapped(req.amountReceived(), order.getTotal())
+                : cap(req.amountReceived(), order.getTotal());
         if (req.payment() != null) {
             Payment pay = buildPayment(req.payment().method(), req.payment().deviceId(), received, storeId);
             if (pay != null) {
@@ -147,8 +150,13 @@ public class OrderService {
                 serialsByItem.put(d.item().getId(), serials);
             }
         }
-        // Log the sale against the customer's ledger (balance owed, if any).
-        customerService.applyOrderCharge(req.customerId(), saved.getId(), saved.getOrderNumber(), saved.getTotal(), received);
+        // Record the sale on the customer's running account; snapshot the new balance.
+        BigDecimal newBalance = customerService.applyOrderCharge(
+                req.customerId(), saved.getId(), saved.getOrderNumber(), saved.getTotal(), received);
+        if (newBalance != null) {
+            saved.setCustomerBalanceAfter(newBalance);
+            saved = orders.save(saved);
+        }
         return OrderResponse.from(saved, serialsByItem);
     }
 
@@ -218,14 +226,21 @@ public class OrderService {
         order.setDiscountTotal(BigDecimal.ZERO);
         order.setTotal(subtotal);
 
-        BigDecimal received = cap(bill.amountReceived(), subtotal);
+        BigDecimal received = bill.customerId() != null
+                ? receivedUncapped(bill.amountReceived(), subtotal)
+                : cap(bill.amountReceived(), subtotal);
         Payment payment = buildPayment(bill.paymentMethod(), bill.deviceId(), received, storeId);
         if (payment != null) {
             order.addPayment(payment);
         }
 
         Order saved = orders.save(order);
-        customerService.applyOrderCharge(bill.customerId(), saved.getId(), saved.getOrderNumber(), subtotal, received);
+        BigDecimal newBalance = customerService.applyOrderCharge(
+                bill.customerId(), saved.getId(), saved.getOrderNumber(), subtotal, received);
+        if (newBalance != null) {
+            saved.setCustomerBalanceAfter(newBalance);
+            saved = orders.save(saved);
+        }
         return OrderResponse.from(saved);
     }
 
@@ -323,15 +338,24 @@ public class OrderService {
             // Honor a manual per-line price override when supplied; otherwise use
             // the variant's current catalog price. The catalog price is unchanged.
             BigDecimal catalogPrice = nvl(variant.getPrice());
-            BigDecimal unitPrice = (line.unitPrice() != null && line.unitPrice().compareTo(BigDecimal.ZERO) >= 0)
+            BigDecimal grossPrice = (line.unitPrice() != null && line.unitPrice().compareTo(BigDecimal.ZERO) >= 0)
                     ? line.unitPrice()
                     : catalogPrice;
-            item.setUnitPrice(unitPrice);
-            item.setOriginalUnitPrice(catalogPrice);
-            // Tax is per-variant now (falls back to the product's for legacy data).
-            BigDecimal tax = nvl(variant.getTaxAmount());
-            item.setTaxAmount(tax.multiply(BigDecimal.valueOf(qty)));
-            item.setLineTotal(unitPrice.multiply(BigDecimal.valueOf(qty)));
+            // Tax is a per-variant percentage. For an INCLUSIVE variant the price
+            // already contains the tax, so the line's net price = price / (1+rate)
+            // and the tax is the remainder. For EXCLUSIVE the net = price and the
+            // tax is added on top (reflected in the order total).
+            BigDecimal rate = nvl(variant.getTaxRate());
+            BigDecimal netUnit = taxableNet(grossPrice, rate, variant.isTaxInclusive());
+            BigDecimal taxUnit = variant.isTaxInclusive()
+                    ? grossPrice.subtract(netUnit)
+                    : netUnit.multiply(rate).divide(HUNDRED, 2, RoundingMode.HALF_UP);
+            BigDecimal origNet = taxableNet(catalogPrice, rate, variant.isTaxInclusive());
+            BigDecimal q = BigDecimal.valueOf(qty);
+            item.setUnitPrice(netUnit);
+            item.setOriginalUnitPrice(origNet);
+            item.setTaxAmount(taxUnit.multiply(q));
+            item.setLineTotal(netUnit.multiply(q));
             order.addItem(item);
             draws.add(new Draw(variant, item, qty, unitIds));
         }
@@ -397,6 +421,15 @@ public class OrderService {
         return r.compareTo(t) > 0 ? t : r;
     }
 
+    /** Amount received for an account customer: defaults to the total, never negative,
+     *  but NOT capped (the extra pays down their previous balance). */
+    private static BigDecimal receivedUncapped(BigDecimal received, BigDecimal total) {
+        if (received == null) {
+            return nvl(total);
+        }
+        return received.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : received;
+    }
+
     /** Build a Payment for a given method/device/amount, or null when no method is given. */
     private Payment buildPayment(PaymentMethod method, Long deviceId, BigDecimal amount, Long storeId) {
         if (method == null) {
@@ -425,5 +458,17 @@ public class OrderService {
 
     private static BigDecimal nvl(BigDecimal v) {
         return v == null ? BigDecimal.ZERO : v;
+    }
+
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+
+    /** The net (pre-tax) unit price: price / (1 + rate%) for an inclusive variant, else the price itself. */
+    private static BigDecimal taxableNet(BigDecimal gross, BigDecimal rate, boolean inclusive) {
+        BigDecimal g = nvl(gross);
+        BigDecimal r = nvl(rate);
+        if (!inclusive || r.signum() <= 0) {
+            return g;
+        }
+        return g.multiply(HUNDRED).divide(HUNDRED.add(r), 2, RoundingMode.HALF_UP);
     }
 }

@@ -59,8 +59,18 @@ public class ProductVariant extends StoreScopedEntity {
     @Column(name = "purchased_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal purchasedPrice = BigDecimal.ZERO;
 
+    /** Legacy flat tax amount — no longer used for order calc (see {@link #taxRate}). */
     @Column(name = "tax_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal taxAmount = BigDecimal.ZERO;
+
+    /** Tax rate as a percentage, e.g. 10.000 = 10%. */
+    @Column(name = "tax_rate", nullable = false, precision = 6, scale = 3)
+    private BigDecimal taxRate = BigDecimal.ZERO;
+
+    /** When true, {@link #price} already includes the tax (receipt splits it out);
+     *  when false, the tax is added on top of the price. */
+    @Column(name = "tax_inclusive", nullable = false)
+    private boolean taxInclusive = false;
 
     @Column(name = "discount_title")
     private String discountTitle;

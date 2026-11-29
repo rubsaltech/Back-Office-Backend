@@ -69,35 +69,36 @@ public class CustomerService {
     }
 
     /**
-     * Record a POS sale against a customer's ledger. When the customer underpays
-     * (received &lt; total), writes a DEBIT for the full total and a CREDIT for the
-     * amount received, so their running balance rises by the unpaid amount. A
-     * fully-paid sale leaves no ledger entries. Received is capped at the total.
+     * Record a POS sale on the customer's running account (khata): a Purchase
+     * entry for the order total and a Payment entry for whatever was received.
+     * The amount received may exceed the order total — the extra pays down the
+     * customer's previous outstanding balance. Returns the new balance (positive
+     * = the customer owes, negative = in advance/credit), or null for a walk-in.
      */
     @Transactional
-    public void applyOrderCharge(Long customerId, Long orderId, Long orderNumber, BigDecimal total, BigDecimal received) {
+    public BigDecimal applyOrderCharge(Long customerId, Long orderId, Long orderNumber, BigDecimal total, BigDecimal received) {
         if (customerId == null) {
-            return;
+            return null;
         }
         Long storeId = storeResolver.currentStoreId();
         Customer c = customers.findByIdAndStoreId(customerId, storeId)
                 .orElseThrow(() -> NotFoundException.of("Customer", customerId));
         BigDecimal t = nvl(total);
         BigDecimal r = nvl(received);
-        if (r.compareTo(t) > 0) {
-            r = t; // no overpayment — cap at the total
-        }
-        BigDecimal balance = t.subtract(r);
-        if (balance.compareTo(BigDecimal.ZERO) <= 0) {
-            return; // fully paid — nothing owed, no ledger entries
+        if (r.compareTo(BigDecimal.ZERO) < 0) {
+            r = BigDecimal.ZERO;
         }
         String ref = orderNumber != null ? "#" + orderNumber : "";
-        tx(c, CustomerTxnType.DEBIT, t, orderId, "Sale " + ref);
+        if (t.compareTo(BigDecimal.ZERO) > 0) {
+            tx(c, CustomerTxnType.DEBIT, t, orderId, "Purchase " + ref);
+        }
         if (r.compareTo(BigDecimal.ZERO) > 0) {
             tx(c, CustomerTxnType.CREDIT, r, orderId, "Payment " + ref);
         }
-        c.setBalance(nvl(c.getBalance()).add(balance));
+        BigDecimal newBalance = nvl(c.getBalance()).add(t).subtract(r);
+        c.setBalance(newBalance);
         customers.save(c);
+        return newBalance;
     }
 
     private void tx(Customer c, CustomerTxnType type, BigDecimal amount, Long orderId, String note) {

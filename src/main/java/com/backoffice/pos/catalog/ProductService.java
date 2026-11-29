@@ -401,7 +401,8 @@ public class ProductService {
             v.setBarcode(vr.barcode());
             v.setPrice(nvl(vr.price()));
             v.setPurchasedPrice(nvl(vr.purchasedPrice()));
-            v.setTaxAmount(nvl(vr.taxAmount()));
+            v.setTaxRate(nvl(vr.taxRate()));
+            v.setTaxInclusive(Boolean.TRUE.equals(vr.taxInclusive()));
             v.setDiscountTitle(vr.discountTitle());
             v.setDiscountAmount(nvl(vr.discountAmount()));
             v.setTrackingType(vr.trackingType() == null ? TrackingType.NONE : vr.trackingType());

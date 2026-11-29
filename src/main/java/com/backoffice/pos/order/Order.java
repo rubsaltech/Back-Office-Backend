@@ -58,6 +58,11 @@ public class Order extends TenantEntity {
     @Column(name = "customer_id")
     private Long customerId;
 
+    /** The customer's account balance right after this order (null for a walk-in).
+     *  Positive = the customer owes; negative = they are in advance/credit. */
+    @Column(name = "customer_balance_after", precision = 12, scale = 2)
+    private BigDecimal customerBalanceAfter;
+
     @Column(name = "customer_name")
     private String customerName;
 

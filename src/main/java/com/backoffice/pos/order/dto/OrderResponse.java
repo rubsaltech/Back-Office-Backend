@@ -32,6 +32,7 @@ public record OrderResponse(
         BigDecimal taxTotal,
         BigDecimal discountTotal,
         BigDecimal total,
+        BigDecimal customerBalanceAfter,
         Instant createdAt,
         List<Item> items,
         List<PaymentInfo> payments
@@ -75,6 +76,7 @@ public record OrderResponse(
                 o.getHandlerName(), o.getKitchenNote(),
                 o.getDiscountType(), o.getDiscountValue(),
                 o.getSubtotal(), o.getTaxTotal(), o.getDiscountTotal(), o.getTotal(),
+                o.getCustomerBalanceAfter(),
                 o.getCreatedAt(), items, payments);
     }
 
