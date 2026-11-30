@@ -11,6 +11,7 @@ import java.util.Map;
 public record StockUnitResponse(
         Long id,
         String serial,
+        String barcode,
         Map<String, String> attributes,
         UnitStatus status,
         Long orderId,
@@ -19,7 +20,7 @@ public record StockUnitResponse(
 ) {
     public static StockUnitResponse from(StockUnit u) {
         return new StockUnitResponse(
-                u.getId(), u.getSerial(),
+                u.getId(), u.getSerial(), u.getBarcode(),
                 u.getAttributes() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(u.getAttributes()),
                 u.getStatus(), u.getOrderId(), u.getReceivedAt(), u.getSoldAt());
     }

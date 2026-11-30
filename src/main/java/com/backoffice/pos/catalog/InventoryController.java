@@ -95,16 +95,16 @@ public class InventoryController {
                 StockMovementResponse::from);
     }
 
-    // POS staff scan IMEIs at the till, so order.create may call this too (not only inventory.view).
+    // POS staff scan a piece's barcode at the till, so order.create may call this too.
     @GetMapping("/units/lookup")
     @PreAuthorize("hasAnyAuthority('inventory.view','order.create','servicejob.create')")
     @Transactional(readOnly = true)
-    public UnitLookupResponse lookupUnit(@RequestParam String serial) {
+    public UnitLookupResponse lookupUnit(@RequestParam String barcode) {
         Long businessId = TenantContext.requireBusinessId();
         Long storeId = storeResolver.currentStoreId();
-        StockUnit u = units.findByBusinessIdAndCode(businessId, StringUtils.trimAllWhitespace(serial))
+        StockUnit u = units.findByBusinessIdAndBarcode(businessId, StringUtils.trimAllWhitespace(barcode))
                 .filter(x -> storeId.equals(x.getStoreId()))
-                .orElseThrow(() -> new NotFoundException("No unit found with serial: " + serial));
+                .orElseThrow(() -> new NotFoundException("No unit found with barcode: " + barcode));
         ProductVariant v = variants.findByIdAndStoreId(u.getVariantId(), storeId).orElse(null);
         String productName = v != null && v.getProduct() != null ? v.getProduct().getName() : null;
         String variantName = v != null ? v.getVariantName() : null;

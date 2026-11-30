@@ -96,6 +96,9 @@ public class StockService {
             u.setVariantId(v.getId());
             u.setAttributes(clean);
             u.setSerial(clean.isEmpty() ? null : clean.values().iterator().next());
+            // Each piece gets its own unique, scannable 13-digit barcode (the IMEI
+            // stays in attributes/serial for reference and the printed label).
+            u.setBarcode(generateUnitBarcode(v));
             u.setStatus(UnitStatus.IN_STOCK);
             u.setReceivedAt(now);
             created.add(u);
@@ -279,6 +282,37 @@ public class StockService {
         m.setReason(reason);
         m.setOrderId(orderId);
         movements.save(m);
+    }
+
+    private static final java.security.SecureRandom BARCODE_RANDOM = new java.security.SecureRandom();
+
+    /** A fresh EAN-13 barcode unique across this store's variant barcodes and the
+     *  business's unit barcodes (so a scan is never ambiguous). */
+    private String generateUnitBarcode(ProductVariant v) {
+        for (int attempt = 0; attempt < 30; attempt++) {
+            String code = randomEan13();
+            boolean taken = units.existsByBusinessIdAndBarcode(v.getBusinessId(), code)
+                    || variants.existsByStoreIdAndBarcode(v.getStoreId(), code);
+            if (!taken) {
+                return code;
+            }
+        }
+        throw new ApiException(HttpStatus.CONFLICT, "Could not generate a unique barcode — please try again");
+    }
+
+    /** 13-digit EAN-13: a "20" internal-use prefix + 10 random digits + check digit. */
+    private static String randomEan13() {
+        StringBuilder sb = new StringBuilder("20");
+        for (int i = 0; i < 10; i++) {
+            sb.append(BARCODE_RANDOM.nextInt(10));
+        }
+        int sum = 0;
+        for (int i = 0; i < 12; i++) {
+            int d = sb.charAt(i) - '0';
+            sum += (i % 2 == 0) ? d : d * 3;
+        }
+        sb.append((10 - (sum % 10)) % 10);
+        return sb.toString();
     }
 
     private static void requirePositive(int qty) {

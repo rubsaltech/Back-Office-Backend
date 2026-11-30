@@ -37,6 +37,10 @@ public class StockUnit extends StoreScopedEntity {
     @Column(length = 120)
     private String serial;
 
+    /** The generated, scannable 13-digit barcode for this specific piece. */
+    @Column(length = 20)
+    private String barcode;
+
     /** Per-unit captured label values (key = label name, value = entered value). */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")

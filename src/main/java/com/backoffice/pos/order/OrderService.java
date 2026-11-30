@@ -45,11 +45,13 @@ public class OrderService {
     private final StoreResolver storeResolver;
     private final StockService stockService;
     private final OrderItemUnitRepository orderItemUnits;
+    private final com.backoffice.pos.inventory.StockUnitRepository stockUnits;
     private final com.backoffice.pos.customer.CustomerService customerService;
 
     public OrderService(OrderRepository orders, ProductRepository products, ProductVariantRepository variants,
                         TableRepository tables, PaymentDeviceRepository devices, StoreResolver storeResolver,
                         StockService stockService, OrderItemUnitRepository orderItemUnits,
+                        com.backoffice.pos.inventory.StockUnitRepository stockUnits,
                         com.backoffice.pos.customer.CustomerService customerService) {
         this.orders = orders;
         this.products = products;
@@ -59,6 +61,7 @@ public class OrderService {
         this.storeResolver = storeResolver;
         this.stockService = stockService;
         this.orderItemUnits = orderItemUnits;
+        this.stockUnits = stockUnits;
         this.customerService = customerService;
     }
 
@@ -140,12 +143,21 @@ public class OrderService {
             if (!soldUnits.isEmpty()) {
                 List<String> serials = new ArrayList<>();
                 for (StockUnit u : soldUnits) {
+                    // Snapshot the unit's identity: its IMEI/serial if present, else its
+                    // barcode (always set now), else a last-resort id. The column is NOT NULL.
+                    String snapshot = u.getSerial();
+                    if (snapshot == null || snapshot.isBlank()) {
+                        snapshot = u.getBarcode();
+                    }
+                    if (snapshot == null || snapshot.isBlank()) {
+                        snapshot = "UNIT-" + u.getId();
+                    }
                     OrderItemUnit oiu = new OrderItemUnit();
                     oiu.setOrderItemId(d.item().getId());
                     oiu.setStockUnitId(u.getId());
-                    oiu.setSerial(u.getSerial());
+                    oiu.setSerial(snapshot);
                     orderItemUnits.save(oiu);
-                    serials.add(u.getSerial());
+                    serials.add(snapshot);
                 }
                 serialsByItem.put(d.item().getId(), serials);
             }
@@ -312,12 +324,24 @@ public class OrderService {
                 continue;
             }
             ProductVariant variant = resolveVariant(line, storeId);
+            // For a serialized (scanned/picked) line, the UNIT is authoritative: resolve
+            // the variant from the unit itself so a slightly-off client variantId can't
+            // cause a "unit no longer available" mismatch. All units must share a variant.
+            List<Long> unitIds = line.unitIds() == null ? List.of()
+                    : line.unitIds().stream().filter(java.util.Objects::nonNull).toList();
+            if (!unitIds.isEmpty()) {
+                com.backoffice.pos.inventory.StockUnit firstUnit = stockUnits.findById(unitIds.get(0))
+                        .filter(u -> storeId.equals(u.getStoreId()))
+                        .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT,
+                                "The scanned item is not in this store's stock"));
+                variant = variants.findByIdAndStoreId(firstUnit.getVariantId(), storeId)
+                        .orElseThrow(() -> NotFoundException.of("Variant", firstUnit.getVariantId()));
+            }
             Product product = variant.getProduct();
             int qty = line.quantity() == null || line.quantity() < 1 ? 1 : line.quantity();
 
             // A serialized line sells specific units; its quantity is the number of
             // serials chosen, so the cart's quantity is ignored in favour of that.
-            List<Long> unitIds = line.unitIds();
             if (variant.isSerialized()) {
                 if (unitIds == null || unitIds.isEmpty()) {
                     throw new ApiException(HttpStatus.BAD_REQUEST,

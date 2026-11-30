@@ -16,6 +16,7 @@ public record InventoryResponse(
         boolean isDefault,
         Map<String, String> attributes,
         String sku,
+        String barcode,
         BigDecimal price,
         boolean trackInventory,
         TrackingType trackingType,
@@ -32,7 +33,7 @@ public record InventoryResponse(
                 v.getVariantName(),
                 v.isDefault(),
                 v.getAttributes() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(v.getAttributes()),
-                v.getSku(), v.getPrice(), v.isTrackInventory(), v.getTrackingType(),
+                v.getSku(), v.getBarcode(), v.getPrice(), v.isTrackInventory(), v.getTrackingType(),
                 v.getOnHand(), v.getQuantitySold(), v.getTotalReceived(), v.getLowStockThreshold());
     }
 }
