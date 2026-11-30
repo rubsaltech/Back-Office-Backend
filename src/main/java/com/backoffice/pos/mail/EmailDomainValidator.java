@@ -4,17 +4,20 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-import javax.naming.NameNotFoundException;
 import javax.naming.directory.Attributes;
 import javax.naming.directory.DirContext;
 import javax.naming.directory.InitialDirContext;
 import java.util.Hashtable;
 
 /**
- * Best-effort check that an email's DOMAIN can receive mail (has MX or A DNS
- * records). This catches typos like "gmail.con" or made-up domains. It cannot
- * prove a specific mailbox exists — that's what the verification link does — so
- * on any DNS error it is lenient and lets the address through.
+ * Checks that an email address is well-formed (has an "@" and a dotted domain).
+ *
+ * <p>A DNS MX/A probe is run only as an ADVISORY log — it is never used to reject
+ * a signup. Server DNS resolvers behave differently from a developer's machine
+ * (different root servers, EDNS, timeouts), which caused valid domains like
+ * gmail.com to be falsely rejected while others passed. The real proof that a
+ * mailbox exists is the verification link we email, so a well-formed address is
+ * always allowed through to that step.
  */
 @Component
 public class EmailDomainValidator {
@@ -33,6 +36,12 @@ public class EmailDomainValidator {
         if (domain.isEmpty() || !domain.contains(".")) {
             return false;
         }
+        logDnsAdvisory(domain);
+        return true;
+    }
+
+    /** Best-effort DNS check, for logging only — it never affects the result. */
+    private void logDnsAdvisory(String domain) {
         try {
             Hashtable<String, String> env = new Hashtable<>();
             env.put("java.naming.factory.initial", "com.sun.jndi.dns.DnsContextFactory");
@@ -41,16 +50,14 @@ public class EmailDomainValidator {
             DirContext ctx = new InitialDirContext(env);
             try {
                 Attributes attrs = ctx.getAttributes(domain, new String[]{"MX", "A"});
-                return attrs.get("MX") != null || attrs.get("A") != null;
+                if (attrs.get("MX") == null && attrs.get("A") == null) {
+                    log.info("Signup email domain {} has no MX/A record (allowed anyway)", domain);
+                }
             } finally {
                 ctx.close();
             }
-        } catch (NameNotFoundException e) {
-            return false; // domain genuinely does not exist
         } catch (Exception e) {
-            // DNS unreachable / timeout — don't block signup on infrastructure flakiness.
-            log.warn("Could not verify mail domain {}: {}", domain, e.getMessage());
-            return true;
+            log.debug("DNS advisory for {} unavailable: {}", domain, e.getMessage());
         }
     }
 }
