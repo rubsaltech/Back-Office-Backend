@@ -95,16 +95,18 @@ public class InventoryController {
                 StockMovementResponse::from);
     }
 
-    // POS staff scan a piece's barcode at the till, so order.create may call this too.
+    // POS staff scan/type a piece's barcode OR its IMEI at the till, so order.create may call this too.
     @GetMapping("/units/lookup")
     @PreAuthorize("hasAnyAuthority('inventory.view','order.create','servicejob.create')")
     @Transactional(readOnly = true)
-    public UnitLookupResponse lookupUnit(@RequestParam String barcode) {
+    public UnitLookupResponse lookupUnit(@RequestParam(name = "code", required = false) String code,
+                                         @RequestParam(name = "barcode", required = false) String barcode) {
+        String scanned = StringUtils.hasText(code) ? code : barcode; // accept either param name
         Long businessId = TenantContext.requireBusinessId();
         Long storeId = storeResolver.currentStoreId();
-        StockUnit u = units.findByBusinessIdAndBarcode(businessId, StringUtils.trimAllWhitespace(barcode))
+        StockUnit u = units.findByBusinessIdAndCode(businessId, StringUtils.trimAllWhitespace(scanned))
                 .filter(x -> storeId.equals(x.getStoreId()))
-                .orElseThrow(() -> new NotFoundException("No unit found with barcode: " + barcode));
+                .orElseThrow(() -> new NotFoundException("No unit found for code: " + scanned));
         ProductVariant v = variants.findByIdAndStoreId(u.getVariantId(), storeId).orElse(null);
         String productName = v != null && v.getProduct() != null ? v.getProduct().getName() : null;
         String variantName = v != null ? v.getVariantName() : null;
@@ -151,14 +153,13 @@ public class InventoryController {
         if (v.getProduct() == null || v.getProduct().getLabels().isEmpty()) {
             return List.of();
         }
-        Long businessId = TenantContext.requireBusinessId();
         var attached = v.getProduct().getLabels();
         List<Long> ids = attached.stream().map(com.backoffice.pos.catalog.ProductLabel::getLabelId)
                 .filter(java.util.Objects::nonNull).toList();
         if (ids.isEmpty()) {
             return List.of();
         }
-        java.util.Map<Long, Label> byId = labels.findByBusinessIdAndIdInOrderByNameAsc(businessId, ids).stream()
+        java.util.Map<Long, Label> byId = labels.findByStoreIdAndIdInOrderByNameAsc(v.getProduct().getStoreId(), ids).stream()
                 .collect(java.util.stream.Collectors.toMap(Label::getId, java.util.function.Function.identity(), (a, b) -> a));
         List<CaptureLabelResponse> result = new java.util.ArrayList<>();
         for (var pl : attached) {

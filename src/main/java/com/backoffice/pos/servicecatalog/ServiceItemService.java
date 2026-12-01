@@ -84,12 +84,12 @@ public class ServiceItemService {
             s.setStatus(req.status());
         }
         rebuildProducts(s, req, s.getStoreId());
-        rebuildLabels(s, req, businessId);
+        rebuildLabels(s, req, s.getStoreId());
     }
 
-    private void rebuildLabels(ServiceItem s, ServiceItemRequest req, Long businessId) {
+    private void rebuildLabels(ServiceItem s, ServiceItemRequest req, Long storeId) {
         s.clearLabels();
-        for (LabelAttachments.Resolved r : labelAttachments.resolve(req.labels(), businessId)) {
+        for (LabelAttachments.Resolved r : labelAttachments.resolve(req.labels(), storeId)) {
             ServiceItemLabel sl = new ServiceItemLabel();
             sl.setLabelId(r.labelId());
             sl.setLabelName(r.name());

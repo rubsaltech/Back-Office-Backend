@@ -31,7 +31,7 @@ public class LabelAttachments {
     public record Resolved(Long labelId, String name, LabelType type, List<String> values, int sortOrder) {
     }
 
-    public List<Resolved> resolve(List<AttachedLabelRequest> requested, Long businessId) {
+    public List<Resolved> resolve(List<AttachedLabelRequest> requested, Long storeId) {
         List<Resolved> result = new ArrayList<>();
         if (requested == null) {
             return result;
@@ -46,7 +46,7 @@ public class LabelAttachments {
                 continue; // ignore a label attached twice
             }
             List<String> values = clean(req.values());
-            Label label = labels.findByIdAndBusinessId(req.labelId(), businessId).orElse(null);
+            Label label = labels.findByIdAndStoreId(req.labelId(), storeId).orElse(null);
 
             if (label != null) {
                 validate(label, values);

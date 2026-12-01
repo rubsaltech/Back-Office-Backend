@@ -20,24 +20,26 @@ import java.util.List;
 public class LabelService {
 
     private final LabelRepository labels;
+    private final com.backoffice.pos.store.StoreResolver storeResolver;
 
-    public LabelService(LabelRepository labels) {
+    public LabelService(LabelRepository labels, com.backoffice.pos.store.StoreResolver storeResolver) {
         this.labels = labels;
+        this.storeResolver = storeResolver;
     }
 
     @Transactional(readOnly = true)
     public PageResponse<LabelResponse> list(String query, Pageable pageable) {
-        Long businessId = TenantContext.requireBusinessId();
+        Long storeId = storeResolver.currentStoreId();
         Page<Label> page = StringUtils.hasText(query)
-                ? labels.findByBusinessIdAndNameContainingIgnoreCase(businessId, query, pageable)
-                : labels.findByBusinessId(businessId, pageable);
+                ? labels.findByStoreIdAndNameContainingIgnoreCase(storeId, query, pageable)
+                : labels.findByStoreId(storeId, pageable);
         return PageResponse.of(page, LabelResponse::from);
     }
 
-    /** Unpaged list for the product/service attach pickers. */
+    /** Unpaged list for the product/service attach pickers (current store only). */
     @Transactional(readOnly = true)
     public List<LabelResponse> all() {
-        return labels.findByBusinessIdOrderByNameAsc(TenantContext.requireBusinessId())
+        return labels.findByStoreIdOrderByNameAsc(storeResolver.currentStoreId())
                 .stream().map(LabelResponse::from).toList();
     }
 
@@ -49,11 +51,13 @@ public class LabelService {
     @Transactional
     public LabelResponse create(LabelRequest req) {
         Long businessId = TenantContext.requireBusinessId();
-        if (labels.existsByBusinessIdAndName(businessId, req.name())) {
-            throw new ConflictException("Label already exists: " + req.name());
+        Long storeId = storeResolver.currentStoreId();
+        if (labels.existsByStoreIdAndName(storeId, req.name())) {
+            throw new ConflictException("Label already exists in this store: " + req.name());
         }
         Label l = new Label();
         l.setBusinessId(businessId);
+        l.setStoreId(storeId);
         apply(l, req);
         return LabelResponse.from(labels.save(l));
     }
@@ -73,7 +77,7 @@ public class LabelService {
     // ---- helpers ----
 
     private Label load(Long id) {
-        return labels.findByIdAndBusinessId(id, TenantContext.requireBusinessId())
+        return labels.findByIdAndStoreId(id, storeResolver.currentStoreId())
                 .orElseThrow(() -> NotFoundException.of("Label", id));
     }
 

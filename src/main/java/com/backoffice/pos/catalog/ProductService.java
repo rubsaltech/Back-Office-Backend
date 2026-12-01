@@ -349,7 +349,7 @@ public class ProductService {
         if (ids.isEmpty()) {
             return false;
         }
-        return labelRepo.findByBusinessIdAndIdInOrderByNameAsc(businessId, ids).stream()
+        return labelRepo.findByStoreIdAndIdInOrderByNameAsc(p.getStoreId(), ids).stream()
                 .anyMatch(Label::isCaptureAtStockIn);
     }
 
@@ -422,7 +422,7 @@ public class ProductService {
 
     private void rebuildLabels(Product p, ProductRequest req, Long businessId) {
         p.clearLabels();
-        for (LabelAttachments.Resolved r : labelAttachments.resolve(req.labels(), businessId)) {
+        for (LabelAttachments.Resolved r : labelAttachments.resolve(req.labels(), p.getStoreId())) {
             ProductLabel pl = new ProductLabel();
             pl.setLabelId(r.labelId());
             pl.setLabelName(r.name());

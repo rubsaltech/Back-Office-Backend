@@ -10,15 +10,15 @@ import java.util.Optional;
 
 public interface LabelRepository extends JpaRepository<Label, Long> {
 
-    Page<Label> findByBusinessId(Long businessId, Pageable pageable);
+    Page<Label> findByStoreId(Long storeId, Pageable pageable);
 
-    Page<Label> findByBusinessIdAndNameContainingIgnoreCase(Long businessId, String name, Pageable pageable);
+    Page<Label> findByStoreIdAndNameContainingIgnoreCase(Long storeId, String name, Pageable pageable);
 
-    List<Label> findByBusinessIdOrderByNameAsc(Long businessId);
+    List<Label> findByStoreIdOrderByNameAsc(Long storeId);
 
-    Optional<Label> findByIdAndBusinessId(Long id, Long businessId);
+    Optional<Label> findByIdAndStoreId(Long id, Long storeId);
 
-    boolean existsByBusinessIdAndName(Long businessId, String name);
+    boolean existsByStoreIdAndName(Long storeId, String name);
 
-    List<Label> findByBusinessIdAndIdInOrderByNameAsc(Long businessId, Collection<Long> ids);
+    List<Label> findByStoreIdAndIdInOrderByNameAsc(Long storeId, Collection<Long> ids);
 }

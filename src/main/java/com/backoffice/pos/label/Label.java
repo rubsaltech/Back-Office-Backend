@@ -1,7 +1,7 @@
 package com.backoffice.pos.label;
 
 import com.backoffice.pos.catalog.CatalogStatus;
-import com.backoffice.pos.common.TenantEntity;
+import com.backoffice.pos.common.StoreScopedEntity;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -26,11 +26,11 @@ import java.util.List;
 @Entity
 @Table(
         name = "labels",
-        uniqueConstraints = @UniqueConstraint(columnNames = {"business_id", "name"})
+        uniqueConstraints = @UniqueConstraint(columnNames = {"store_id", "name"})
 )
 @Getter
 @Setter
-public class Label extends TenantEntity {
+public class Label extends StoreScopedEntity {
 
     @Column(nullable = false)
     private String name;
