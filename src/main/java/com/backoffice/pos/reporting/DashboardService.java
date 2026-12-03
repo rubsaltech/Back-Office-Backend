@@ -46,7 +46,9 @@ public class DashboardService {
     @Transactional(readOnly = true)
     public DashboardSummary summary() {
         Long storeId = storeResolver.currentStoreId();
-        OrderStatus voided = OrderStatus.VOID;
+        // Statuses that don't count toward revenue/order totals: voided sales and
+        // the superseded side of an exchange (its replacement carries the revenue).
+        List<OrderStatus> excluded = List.of(OrderStatus.VOID, OrderStatus.EXCHANGED);
         ZoneId zone = ZoneId.systemDefault();
         LocalDate today = LocalDate.now(zone);
 
@@ -65,7 +67,7 @@ public class DashboardService {
             LocalDate d = today.minusDays(i);
             Instant from = d.atStartOfDay(zone).toInstant();
             Instant to = d.plusDays(1).atStartOfDay(zone).toInstant();
-            trend.add(new TrendPoint(d.format(DAY), orders.sumTotalByStoreBetween(storeId, voided, from, to)));
+            trend.add(new TrendPoint(d.format(DAY), orders.sumTotalByStoreBetween(storeId, excluded, from, to)));
         }
 
         Instant todayStart = today.atStartOfDay(zone).toInstant();
@@ -76,10 +78,10 @@ public class DashboardService {
                 products.countByStoreIdAndStatus(storeId, CatalogStatus.ACTIVE),
                 variants.sumQuantitySoldByStore(storeId),
                 employees.countByStores_Id(storeId),
-                orders.sumTotalByStoreBetween(storeId, voided, todayStart, tomorrowStart),
-                orders.countByStoreBetween(storeId, voided, todayStart, tomorrowStart),
-                orders.sumTotalByStore(storeId, voided),
-                orders.countByStoreIdAndStatusNot(storeId, voided),
+                orders.sumTotalByStoreBetween(storeId, excluded, todayStart, tomorrowStart),
+                orders.countByStoreBetween(storeId, excluded, todayStart, tomorrowStart),
+                orders.sumTotalByStore(storeId, excluded),
+                orders.countByStoreExcluding(storeId, excluded),
                 variants.countLowStockByStore(storeId),
                 trend,
                 top,

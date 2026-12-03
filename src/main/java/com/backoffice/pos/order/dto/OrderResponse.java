@@ -16,11 +16,16 @@ import java.util.Map;
 public record OrderResponse(
         Long id,
         Long orderNumber,
+        String receiptCode,
+        Long originalOrderNumber,
+        Long exchangedFromOrderId,
+        BigDecimal exchangePrevPaid,
         OrderType type,
         OrderStatus status,
         Long tableId,
         String tableName,
         int guestCount,
+        Long customerId,
         String customerName,
         String customerPhone,
         String customerAddress,
@@ -51,6 +56,7 @@ public record OrderResponse(
             String specialInstructions,
             BigDecimal lineTotal,
             List<String> serials,
+            List<Long> unitIds,
             List<Map<String, String>> captures
     ) {
     }
@@ -59,20 +65,27 @@ public record OrderResponse(
     }
 
     public static OrderResponse from(Order o) {
-        return from(o, Map.of());
+        return from(o, Map.of(), Map.of());
     }
 
     public static OrderResponse from(Order o, Map<Long, List<String>> serialsByItem) {
+        return from(o, serialsByItem, Map.of());
+    }
+
+    public static OrderResponse from(Order o, Map<Long, List<String>> serialsByItem,
+                                     Map<Long, List<Long>> unitIdsByItem) {
         List<Item> items = o.getItems().stream()
-                .map(i -> toItem(i, serialsByItem.getOrDefault(i.getId(), List.of())))
+                .map(i -> toItem(i, serialsByItem.getOrDefault(i.getId(), List.of()),
+                        unitIdsByItem.getOrDefault(i.getId(), List.of())))
                 .toList();
         List<PaymentInfo> payments = o.getPayments().stream()
                 .map(p -> new PaymentInfo(p.getMethod().name(), p.getDeviceSerial(), p.getAmount(), p.getStatus().name()))
                 .toList();
         return new OrderResponse(
-                o.getId(), o.getOrderNumber(), o.getType(), o.getStatus(),
+                o.getId(), o.getOrderNumber(), o.getReceiptCode(), o.getOriginalOrderNumber(),
+                o.getExchangedFromOrderId(), o.getExchangePrevPaid(), o.getType(), o.getStatus(),
                 o.getTableId(), o.getTableName(), o.getGuestCount(),
-                o.getCustomerName(), o.getCustomerPhone(), o.getCustomerAddress(),
+                o.getCustomerId(), o.getCustomerName(), o.getCustomerPhone(), o.getCustomerAddress(),
                 o.getHandlerName(), o.getKitchenNote(),
                 o.getDiscountType(), o.getDiscountValue(),
                 o.getSubtotal(), o.getTaxTotal(), o.getDiscountTotal(), o.getTotal(),
@@ -80,10 +93,10 @@ public record OrderResponse(
                 o.getCreatedAt(), items, payments);
     }
 
-    private static Item toItem(OrderItem i, List<String> serials) {
+    private static Item toItem(OrderItem i, List<String> serials, List<Long> unitIds) {
         return new Item(i.getId(), i.getProductId(), i.getProductName(), i.getVariantId(), i.getVariantName(),
                 i.getSeatNumber(), i.getQuantity(), i.getUnitPrice(), i.getOriginalUnitPrice(), i.getTaxAmount(),
-                i.getSpecialInstructions(), i.getLineTotal(), serials,
+                i.getSpecialInstructions(), i.getLineTotal(), serials, unitIds,
                 i.getCaptures() == null ? List.of() : i.getCaptures());
     }
 }

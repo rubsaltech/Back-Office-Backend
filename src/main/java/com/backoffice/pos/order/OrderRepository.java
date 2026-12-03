@@ -27,28 +27,38 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     Optional<Order> findByIdAndStoreId(Long id, Long storeId);
 
-    // --- dashboard aggregates (exclude voided orders) ---
+    // --- dashboard aggregates (exclude non-revenue statuses: VOID + EXCHANGED) ---
     @Query("""
             select coalesce(sum(o.total), 0) from Order o
-            where o.storeId = :storeId and o.status <> :excluded""")
-    BigDecimal sumTotalByStore(@Param("storeId") Long storeId, @Param("excluded") OrderStatus excluded);
+            where o.storeId = :storeId and o.status not in :excluded""")
+    BigDecimal sumTotalByStore(@Param("storeId") Long storeId, @Param("excluded") java.util.Collection<OrderStatus> excluded);
 
     @Query("""
             select coalesce(sum(o.total), 0) from Order o
-            where o.storeId = :storeId and o.status <> :excluded
+            where o.storeId = :storeId and o.status not in :excluded
               and o.createdAt >= :from and o.createdAt < :to""")
-    BigDecimal sumTotalByStoreBetween(@Param("storeId") Long storeId, @Param("excluded") OrderStatus excluded,
+    BigDecimal sumTotalByStoreBetween(@Param("storeId") Long storeId, @Param("excluded") java.util.Collection<OrderStatus> excluded,
                                       @Param("from") Instant from, @Param("to") Instant to);
 
     @Query("""
             select count(o) from Order o
-            where o.storeId = :storeId and o.status <> :excluded
+            where o.storeId = :storeId and o.status not in :excluded
               and o.createdAt >= :from and o.createdAt < :to""")
-    long countByStoreBetween(@Param("storeId") Long storeId, @Param("excluded") OrderStatus excluded,
+    long countByStoreBetween(@Param("storeId") Long storeId, @Param("excluded") java.util.Collection<OrderStatus> excluded,
                              @Param("from") Instant from, @Param("to") Instant to);
 
-    long countByStoreIdAndStatusNot(Long storeId, OrderStatus status);
+    @Query("""
+            select count(o) from Order o
+            where o.storeId = :storeId and o.status not in :excluded""")
+    long countByStoreExcluding(@Param("storeId") Long storeId, @Param("excluded") java.util.Collection<OrderStatus> excluded);
 
     /** Highest order number issued for a business (for the next running number). */
     Optional<Order> findTopByBusinessIdOrderByOrderNumberDesc(Long businessId);
+
+    boolean existsByBusinessIdAndReceiptCode(Long businessId, String receiptCode);
+
+    /** The active (not superseded) order in a receipt chain — the latest one whose
+     *  status is not EXCHANGED. Used when a cashier scans a receipt barcode. */
+    Optional<Order> findTopByStoreIdAndReceiptCodeAndStatusNotOrderByOrderNumberDesc(
+            Long storeId, String receiptCode, OrderStatus status);
 }

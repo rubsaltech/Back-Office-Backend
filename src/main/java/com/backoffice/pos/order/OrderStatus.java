@@ -7,5 +7,8 @@ public enum OrderStatus {
     DELIVERED,
     COMPLETED,
     VOID,
-    CANCELLED
+    CANCELLED,
+    /** Superseded by an exchange/return: a new order with the same receipt_code
+     *  replaced it. Its items/totals are untouched; only the status flips. */
+    EXCHANGED
 }

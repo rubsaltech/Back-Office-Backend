@@ -36,6 +36,7 @@ import java.util.stream.Collectors;
 public class OrderService {
 
     private static final long ORDER_NUMBER_BASE = 1000L;
+    private static final java.util.Random RANDOM = new java.util.Random();
 
     private final OrderRepository orders;
     private final ProductRepository products;
@@ -81,11 +82,49 @@ public class OrderService {
     @Transactional(readOnly = true)
     public OrderResponse get(Long id) {
         Order o = load(id);
-        return OrderResponse.from(o, serialsByItem(o));
+        return OrderResponse.from(o, serialsByItem(o), unitIdsByItem(o));
     }
 
     @Transactional
     public OrderResponse create(OrderRequest req) {
+        return place(req, null, null);
+    }
+
+    /**
+     * Exchange / return: supersede an existing order and create a new one that
+     * keeps the same receipt barcode. The original's stock is restored and its
+     * customer-account charge reversed (its items/totals are left intact — only
+     * its status flips to EXCHANGED), then the edited cart is placed as a brand
+     * new order linked back to it. Difference is collected or refunded via the
+     * new order's payment.
+     */
+    @Transactional
+    public OrderResponse exchange(Long originalOrderId, OrderRequest req) {
+        Order original = load(originalOrderId);
+        if (original.getStatus() == OrderStatus.EXCHANGED) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "This receipt was already exchanged — scan the latest receipt for this sale.");
+        }
+        if (original.getStatus() == OrderStatus.VOID || original.getStatus() == OrderStatus.CANCELLED) {
+            throw new ApiException(HttpStatus.CONFLICT, "A voided or cancelled order cannot be exchanged.");
+        }
+        // Undo the original so the new order can be placed from a clean slate:
+        // restore its stock (serialized units become available again) and reverse
+        // its account charge, then mark it superseded.
+        restoreStock(original);
+        BigDecimal origReceived = original.getPayments().stream()
+                .map(Payment::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        customerService.reverseOrderCharge(original.getCustomerId(), original.getId(),
+                original.getOrderNumber(), original.getTotal(), origReceived);
+        original.setStatus(OrderStatus.EXCHANGED);
+        orders.save(original);
+        return place(req, original, origReceived);
+    }
+
+    /** Place an order. When {@code original} is non-null this is an exchange: the
+     *  new order inherits the original's receipt code and records the lineage.
+     *  {@code prevPaid} is what the customer already paid on the superseded order. */
+    private OrderResponse place(OrderRequest req, Order original, BigDecimal prevPaid) {
         Long businessId = TenantContext.requireBusinessId();
         Long storeId = storeResolver.currentStoreId();
 
@@ -93,6 +132,16 @@ public class OrderService {
         order.setBusinessId(businessId);
         order.setStoreId(storeId);
         order.setOrderNumber(nextOrderNumber(businessId));
+        if (original != null) {
+            order.setReceiptCode(original.getReceiptCode());
+            order.setExchangedFromOrderId(original.getId());
+            order.setOriginalOrderNumber(original.getOriginalOrderNumber() != null
+                    ? original.getOriginalOrderNumber() : original.getOrderNumber());
+            order.setExchangePrevPaid(nvl(prevPaid));
+        } else {
+            order.setReceiptCode(generateReceiptCode(businessId));
+            order.setOriginalOrderNumber(order.getOrderNumber());
+        }
         order.setType(req.type());
         order.setStatus(OrderStatus.CONFIRMED);
         order.setGuestCount(req.guestCount() == null || req.guestCount() < 1 ? 1 : req.guestCount());
@@ -169,7 +218,36 @@ public class OrderService {
             saved.setCustomerBalanceAfter(newBalance);
             saved = orders.save(saved);
         }
-        return OrderResponse.from(saved, serialsByItem);
+        return OrderResponse.from(saved, serialsByItem, unitIdsByItem(saved));
+    }
+
+    /** Find the active order in a receipt chain by its scanned barcode. */
+    @Transactional(readOnly = true)
+    public OrderResponse lookupByReceipt(String code) {
+        if (!StringUtils.hasText(code)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "No receipt code supplied");
+        }
+        Long storeId = storeResolver.currentStoreId();
+        Order o = orders.findTopByStoreIdAndReceiptCodeAndStatusNotOrderByOrderNumberDesc(
+                        storeId, code.trim(), OrderStatus.EXCHANGED)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
+                        "No receipt matches that barcode in this store."));
+        return OrderResponse.from(o, serialsByItem(o), unitIdsByItem(o));
+    }
+
+    private String generateReceiptCode(Long businessId) {
+        for (int i = 0; i < 25; i++) {
+            StringBuilder sb = new StringBuilder();
+            sb.append(1 + RANDOM.nextInt(9)); // first digit 1-9 (12 digits total)
+            for (int d = 0; d < 11; d++) {
+                sb.append(RANDOM.nextInt(10));
+            }
+            String code = sb.toString();
+            if (!orders.existsByBusinessIdAndReceiptCode(businessId, code)) {
+                return code;
+            }
+        }
+        throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Could not generate a unique receipt code");
     }
 
     /**
@@ -308,6 +386,20 @@ public class OrderService {
                 .collect(Collectors.groupingBy(
                         OrderItemUnit::getOrderItemId,
                         Collectors.mapping(OrderItemUnit::getSerial, Collectors.toList())));
+    }
+
+    /** The stock-unit ids sold on each order line (so an exchange can re-sell the
+     *  same pieces), keyed by order-item id. */
+    private Map<Long, List<Long>> unitIdsByItem(Order order) {
+        List<Long> itemIds = order.getItems().stream().map(OrderItem::getId).filter(java.util.Objects::nonNull).toList();
+        if (itemIds.isEmpty()) {
+            return Map.of();
+        }
+        return orderItemUnits.findByOrderItemIdIn(itemIds).stream()
+                .filter(u -> u.getStockUnitId() != null)
+                .collect(Collectors.groupingBy(
+                        OrderItemUnit::getOrderItemId,
+                        Collectors.mapping(OrderItemUnit::getStockUnitId, Collectors.toList())));
     }
 
     private long nextOrderNumber(Long businessId) {

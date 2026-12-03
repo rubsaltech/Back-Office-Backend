@@ -37,6 +37,25 @@ public class Order extends TenantEntity {
     @Column(name = "order_number", nullable = false)
     private Long orderNumber;
 
+    /** Scannable barcode printed on the receipt. Shared across an exchange chain:
+     *  an exchange's new order keeps the original's code so the paper still scans. */
+    @Column(name = "receipt_code", nullable = false, length = 20)
+    private String receiptCode;
+
+    /** The order this one replaced via an exchange/return (null for an original). */
+    @Column(name = "exchanged_from_order_id")
+    private Long exchangedFromOrderId;
+
+    /** The first order number in this receipt's chain (equals orderNumber for an
+     *  original). Printed as "Edited order of #X" on an exchange receipt. */
+    @Column(name = "original_order_number")
+    private Long originalOrderNumber;
+
+    /** Amount already paid on the order this one replaced (exchange only). The
+     *  receipt shows the refund due / extra to collect = exchangePrevPaid − total. */
+    @Column(name = "exchange_prev_paid", precision = 12, scale = 2)
+    private BigDecimal exchangePrevPaid;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private OrderType type;

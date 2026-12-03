@@ -101,6 +101,38 @@ public class CustomerService {
         return newBalance;
     }
 
+    /**
+     * Undo a previously-recorded order charge when the order is superseded by an
+     * exchange: a CREDIT that cancels the original Purchase and a DEBIT that
+     * cancels the original Payment, leaving the balance as if the order never
+     * happened. No-op for a walk-in (null customer). Returns the new balance.
+     */
+    @Transactional
+    public BigDecimal reverseOrderCharge(Long customerId, Long orderId, Long orderNumber, BigDecimal total, BigDecimal received) {
+        if (customerId == null) {
+            return null;
+        }
+        Long storeId = storeResolver.currentStoreId();
+        Customer c = customers.findByIdAndStoreId(customerId, storeId)
+                .orElseThrow(() -> NotFoundException.of("Customer", customerId));
+        BigDecimal t = nvl(total);
+        BigDecimal r = nvl(received);
+        if (r.compareTo(BigDecimal.ZERO) < 0) {
+            r = BigDecimal.ZERO;
+        }
+        String ref = orderNumber != null ? "#" + orderNumber : "";
+        if (t.compareTo(BigDecimal.ZERO) > 0) {
+            tx(c, CustomerTxnType.CREDIT, t, orderId, "Reversal (exchange) " + ref);
+        }
+        if (r.compareTo(BigDecimal.ZERO) > 0) {
+            tx(c, CustomerTxnType.DEBIT, r, orderId, "Refund reversal (exchange) " + ref);
+        }
+        BigDecimal newBalance = nvl(c.getBalance()).subtract(t).add(r);
+        c.setBalance(newBalance);
+        customers.save(c);
+        return newBalance;
+    }
+
     private void tx(Customer c, CustomerTxnType type, BigDecimal amount, Long orderId, String note) {
         CustomerTransaction x = new CustomerTransaction();
         x.setBusinessId(c.getBusinessId());

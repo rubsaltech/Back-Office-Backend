@@ -44,11 +44,24 @@ public class OrderController {
         return service.get(id);
     }
 
+    @GetMapping("/lookup")
+    @PreAuthorize("hasAnyAuthority('order.view','order.create')")
+    public OrderResponse lookup(@RequestParam String code) {
+        return service.lookupByReceipt(code);
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('order.create')")
     public OrderResponse create(@Valid @RequestBody OrderRequest request) {
         return service.create(request);
+    }
+
+    @PostMapping("/{id}/exchange")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('order.create')")
+    public OrderResponse exchange(@PathVariable Long id, @Valid @RequestBody OrderRequest request) {
+        return service.exchange(id, request);
     }
 
     @PostMapping("/{id}/status")
